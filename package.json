@@ -2,7 +2,13 @@
   "name": "chargewise-mern",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
+    "build": "npm install --prefix server",
+    "postinstall": "npm install --prefix server",
+    "start": "npm start --prefix server",
     "client": "npm run dev --prefix client",
     "server": "npm run dev --prefix server",
     "dev": "npx concurrently \"npm run server\" \"npm run client\"",
