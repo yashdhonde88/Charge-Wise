@@ -67,3 +67,26 @@ Station records created by the seed script are sample data. Booking requests are
 ## Seed data
 
 Run `npm run seed` from `server`. The script adds a set of Bengaluru charging stations only when the database has no station records.
+
+## Deployment (MongoDB Atlas + Render + Vercel)
+
+1. **MongoDB Atlas (Database)**
+   - Create a cluster and a database user under **Database Access**.
+   - Under **Network Access**, allow access from Render (`0.0.0.0/0` or your Render egress IPs).
+   - Copy your connection string and include a database name (for example `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/evcharge?retryWrites=true&w=majority`).
+
+2. **Render (Backend API in `server/`)**
+   - Deploy from your Git repo using [render.yaml](render.yaml) (or create a **Web Service** with **Root Directory** = `server`, **Build Command** = `npm install`, **Start Command** = `npm start`, **Health Check Path** = `/api/health`).
+   - Set environment variables:
+     - `NODE_ENV` = `production`
+     - `MONGODB_URI` = your MongoDB Atlas URI
+     - `JWT_SECRET` = strong random secret
+     - `ADMIN_API_KEY` = private admin registration key
+     - `FRONTEND_ORIGIN` = your Vercel URL (for example `https://your-app.vercel.app`; comma-separated if multiple, no trailing slash)
+   - After deployment, optionally seed sample stations once from Render Shell with `npm run seed`.
+
+3. **Vercel (Frontend in `client/`)**
+   - Import the repo in Vercel and set **Root Directory** to `client` (uses [client/vercel.json](client/vercel.json) for Vite build and SPA routing).
+   - Set environment variable:
+     - `VITE_API_URL` = `https://<your-render-service>.onrender.com/api`
+   - Deploy and copy the final `https://...vercel.app` URL into Render's `FRONTEND_ORIGIN` if you didn't have it beforehand.

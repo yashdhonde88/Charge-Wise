@@ -20,12 +20,32 @@ if (!process.env.JWT_SECRET?.trim()) {
 const app = express();
 const port = Number(process.env.PORT || 8000);
 const mongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/evcharge';
-const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+if (process.env.NODE_ENV === 'production' && !process.env.MONGODB_URI?.trim()) {
+  throw new Error('MONGODB_URI is missing in production environment.');
+}
 
-app.use(cors({ origin: allowedOrigin, credentials: true }));
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+app.set('trust proxy', 1);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    const normalized = origin.replace(/\/+$/, '');
+    if (allowedOrigins.includes(normalized)) return callback(null, true);
+    return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+  },
+  credentials: true
+}));
 app.use(express.json());
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/', (req, res) => res.json({ service: 'ChargeWise API', status: 'ok', health: '/api/health' }));
+app.get('/api/health', (req, res) => res.json({
+  status: 'ok',
+  db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
+}));
 app.use('/api/auth', authRoutes);
 app.use('/api/stations', stationRoutes);
 app.use('/api/vehicle', vehicleRoutes);
@@ -35,7 +55,7 @@ app.use('/api/demand', forecastRoutes);
 app.use('/api/admin', adminRoutes);
 
 mongoose.connect(mongoUri)
-  .then(() => app.listen(port, () => console.log(`ChargeWise API listening on port ${port}`)))
+  .then(() => app.listen(port, '0.0.0.0', () => console.log(`ChargeWise API listening on port ${port}`)))
   .catch((error) => {
     console.error('MongoDB connection failed:', error.message);
     process.exit(1);

@@ -3,8 +3,14 @@ import {NavLink, Route, Routes, useLocation, useNavigate} from 'react-router-dom
 import axios from 'axios';
 import {MapContainer, TileLayer, Marker, Popup} from 'react-leaflet';
 
-const api = axios.create({baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api'});
+const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').trim().replace(/\/+$/, '');
+const apiBaseUrl = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
+const api = axios.create({baseURL: apiBaseUrl});
 const initialVehicle = {model:'My EV', battery_kwh:60, soc_percent:65, efficiency_km_per_kwh:6, reserve_km:15};
+const authError = (err, fallback) =>
+  err?.response?.data?.message ||
+  err?.response?.data?.detail ||
+  (!err?.response ? `Cannot reach API server (${api.defaults.baseURL}). Make sure the backend server is running.` : fallback);
 
 const statusEmoji = (status) => {
   if (status === 'available') return '🟢';
@@ -391,35 +397,73 @@ function RoleSelect() {
   const [role, setRole] = useState('');
   return (
     <div className="page">
-      <div className="intro">
+      <div className="intro role-page-intro">
         <div>
           <span className="eyebrow">⚡ WELCOME TO CHARGEWISE</span>
-          <h2>🚗 How would you like to continue?</h2>
-          <p>Select your account type to plan EV trips or manage charging hubs.</p>
+          <h2>Choose how you would like to continue</h2>
+          <p>Select your account type to plan safe EV journeys or manage charging station hubs.</p>
         </div>
       </div>
+
       {!role ? (
-        <div className="grid two">
-          <button className="card feature" onClick={() => setRole('user')}>
-            <small>🧭 PLAN YOUR JOURNEY</small>
-            <h3>🚗 Continue as a user</h3>
-            <p>Find charging stations, check range &amp; demand, and view your bookings.</p>
+        <div className="grid two role-grid">
+          <button type="button" className="card role-card role-card-user" onClick={() => setRole('user')}>
+            <div className="role-media">
+              <img className="role-img" src="/images/role-user-ev.svg" alt="Electric car driving toward a reachable EV charging station" />
+              <span className="role-badge">🚗 EV DRIVER</span>
+            </div>
+            <div className="role-body">
+              <small>🧭 PLAN YOUR JOURNEY</small>
+              <h3>🚗 Continue as a user</h3>
+              <span className="role-cta">Choose driver account <b>&rarr;</b></span>
+            </div>
           </button>
-          <button className="card feature" onClick={() => setRole('admin')}>
-            <small>🏢 NETWORK OPERATIONS</small>
-            <h3>🛠️ Continue as an admin</h3>
-            <p>Manage charging stations, slots, and incoming booking requests.</p>
+
+          <button type="button" className="card role-card role-card-admin" onClick={() => setRole('admin')}>
+            <div className="role-media">
+              <img className="role-img" src="/images/role-admin-station.svg" alt="EV charging station hub with multiple charger bays and live slot status" />
+              <span className="role-badge">⚡ STATION ADMIN</span>
+            </div>
+            <div className="role-body">
+              <small>🏢 NETWORK OPERATIONS</small>
+              <h3>🛠️ Continue as an admin</h3>
+              <span className="role-cta">Choose admin account <b>&rarr;</b></span>
+            </div>
           </button>
         </div>
       ) : (
-        <div className="card form" style={{maxWidth:520}}>
-          <span className="eyebrow">{role === 'user' ? '🚗 USER ACCOUNT' : '🛠️ ADMIN ACCOUNT'}</span>
-          <h3>Choose an option</h3>
-          <div className="grid two">
-            <NavLink className="button" to={role === 'user' ? '/login' : '/admin'}>🔑 Log in</NavLink>
-            <NavLink className="button" to={role === 'user' ? '/register' : '/admin/register'}>📝 Register</NavLink>
+        <div className="card role-next">
+          <div className="role-next-visual">
+            <img
+              className="role-next-img"
+              src={role === 'user' ? '/images/role-user-ev.svg' : '/images/role-admin-station.svg'}
+              alt={role === 'user' ? 'EV driver journey illustration' : 'EV charging station hub illustration'}
+            />
+            <div className="role-next-caption">
+              <span className="eyebrow">{role === 'user' ? '🚗 EV DRIVER PORTAL' : '🏢 CHARGING HUB PORTAL'}</span>
+              <h4>{role === 'user' ? 'Smart trip & range planning' : 'Station & slot operations console'}</h4>
+              <p>
+                {role === 'user'
+                  ? 'Sign in or create an account to save sessions, view stations, and manage your simulated bookings.'
+                  : 'Sign in with your station admin account or register using your organization’s admin registration key.'}
+              </p>
+            </div>
           </div>
-          <p><button type="button" className="text-button" onClick={() => setRole('')}>⬅️ Back to account type</button></p>
+
+          <div className="role-next-actions">
+            <span className="eyebrow">{role === 'user' ? '🚗 USER ACCOUNT' : '🛠️ ADMIN ACCOUNT'}</span>
+            <h3>Choose an option</h3>
+            <p className="role-next-sub">
+              {role === 'user'
+                ? 'Ready to find your next reachable charger?'
+                : 'Manage station chargers, slots, and incoming requests.'}
+            </p>
+            <div className="grid two">
+              <NavLink className="button" to={role === 'user' ? '/login' : '/admin'}>🔑 Log in <b>&rarr;</b></NavLink>
+              <NavLink className="button button-outline" to={role === 'user' ? '/register' : '/admin/register'}>📝 Register <b>&rarr;</b></NavLink>
+            </div>
+            <p><button type="button" className="text-button" onClick={() => setRole('')}>⬅️ Back to account type</button></p>
+          </div>
         </div>
       )}
     </div>
@@ -427,7 +471,12 @@ function RoleSelect() {
 }
 
 function Admin() {
-  const [mode, setMode] = useState(window.location.pathname === '/admin/register' ? 'register' : 'login');
+  const {pathname} = useLocation();
+  const [mode, setMode] = useState(pathname === '/admin/register' ? 'register' : 'login');
+  useEffect(() => {
+    setMode(pathname === '/admin/register' ? 'register' : 'login');
+    setMsg('');
+  }, [pathname]);
   const [admin, setAdmin] = useState(() => JSON.parse(localStorage.getItem('adminUser') || 'null'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -470,7 +519,7 @@ function Admin() {
       localStorage.setItem('adminUser', JSON.stringify(r.data));
       setAdmin(r.data);
     } catch (e) {
-      setMsg(e.response?.data?.message || 'Admin authentication failed.');
+      setMsg(authError(e, 'Admin authentication failed.'));
     }
   }
 
@@ -548,8 +597,18 @@ function Admin() {
       </div>
 
       {!admin ? (
-        <div className="card form admin-auth">
-          <form onSubmit={authenticate}>
+        <div className="card auth-split">
+          <div className="auth-visual">
+            <img className="auth-img" src="/images/role-admin-station.svg" alt="EV charging station hub managed by station admins" />
+            <span className="eyebrow">⚡ CHARGING HUB CONTROL</span>
+            <h3>Operate your EV charging network</h3>
+            <ul className="role-points">
+              <li>🏗️ Register stations with GPS coordinates &amp; slot capacity</li>
+              <li>🔌 Update individual charger slot availability in real time</li>
+              <li>✅ Review, accept, or reject driver booking requests</li>
+            </ul>
+          </div>
+          <form className="form auth-form" onSubmit={authenticate}>
             <h3>{mode === 'register' ? '📝 Create admin account' : '🔐 Admin login'}</h3>
             {mode === 'register' && (
               <>
@@ -560,7 +619,7 @@ function Admin() {
             <label>📧 Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required/></label>
             <label>🔒 Password<input type="password" minLength="8" value={password} onChange={e => setPassword(e.target.value)} required/></label>
             {msg && <div className="alert">⚠️ {msg}</div>}
-            <button className="button">{mode === 'register' ? '📝 Register as admin' : '🔑 Admin login'}</button>
+            <button className="button">{mode === 'register' ? '📝 Register as admin' : '🔑 Admin login'} <b>&rarr;</b></button>
             <p>
               <button type="button" className="text-button" onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); setMsg(''); }}>
                 {mode === 'register' ? 'Already registered? Log in' : 'Need an admin account? Register'}
@@ -690,13 +749,42 @@ function Admin() {
 
 export default function App() {
   const user = JSON.parse(localStorage.getItem("user") || "null");
+  const {pathname, key} = useLocation();
+  const nav = useNavigate();
+  const onRoleSelect = pathname === '/' || !['/overview', '/finder', '/bookings', '/admin', '/admin/register', '/login', '/register'].includes(pathname);
+
   return (
     <Shell>
       <div className="topbar-auth">
         {user ? (
           <span>👋 Hi {user.name} <button className="text-button" onClick={() => { localStorage.removeItem('token'); localStorage.removeItem('user'); location.reload(); }}>🚪 Logout</button></span>
+        ) : onRoleSelect ? (
+          <button
+            type="button"
+            className="topbar-account-btn topbar-back-btn"
+            onClick={() => (key !== 'default' ? nav(-1) : nav('/overview'))}
+          >
+            <span className="topbar-back-arrow" aria-hidden="true">&larr;</span>
+            <span className="topbar-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none">
+                <path d="M15 6L9 12L15 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path className="topbar-bolt" d="M19 4L17 7.2H19L18.3 9.8L21 6.4H19L19 4Z" fill="#63f2bd"/>
+              </svg>
+            </span>
+            <span>Back</span>
+          </button>
         ) : (
-          <NavLink className="topbar-link" to="/">🔑 Choose account type</NavLink>
+          <NavLink className="topbar-account-btn" to="/">
+            <span className="topbar-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                <circle cx="11" cy="8.5" r="3" stroke="currentColor" strokeWidth="1.9"/>
+                <path d="M5 19c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"/>
+                <path className="topbar-bolt" d="M19.2 3.2L16.8 6.8H19L18.2 9.8L21.2 6H19L19.2 3.2Z" fill="#63f2bd"/>
+              </svg>
+            </span>
+            <span>Choose account type</span>
+            <span className="topbar-arrow" aria-hidden="true">&rarr;</span>
+          </NavLink>
         )}
       </div>
       <Routes>
@@ -729,20 +817,32 @@ function Login() {
       nav('/overview');
       location.reload();
     } catch (x) {
-      setErr(x.response?.data?.message || 'Login failed');
+      setErr(authError(x, 'Login failed'));
     }
   };
 
   return (
     <div className='page'>
-      <form className='card form' onSubmit={sub} style={{maxWidth:400}}>
-        <h3>🔐 Login</h3>
-        <label>📧 Email<input type='email' value={email} onChange={e => setEmail(e.target.value)} required/></label>
-        <label>🔒 Password<input type='password' value={password} onChange={e => setPassword(e.target.value)} required/></label>
-        {err && <div className='alert'>⚠️ {err}</div>}
-        <button className='button'>🔑 Login</button>
-        <p><NavLink to='/register'>📝 Create Account</NavLink></p>
-      </form>
+      <div className='card auth-split'>
+        <div className='auth-visual'>
+          <img className='auth-img' src='/images/role-user-ev.svg' alt='Electric vehicle driver planning a charging stop' />
+          <span className='eyebrow'>🚗 DRIVER ACCOUNT</span>
+          <h3>Welcome back to ChargeWise</h3>
+          <ul className='role-points'>
+            <li>🔋 Calculate safe usable range with reserve buffer</li>
+            <li>🗺️ Discover nearby stations with demand context</li>
+            <li>📅 Track your simulated charging requests</li>
+          </ul>
+        </div>
+        <form className='form auth-form' onSubmit={sub}>
+          <h3>🔐 Login</h3>
+          <label>📧 Email<input type='email' value={email} onChange={e => setEmail(e.target.value)} required/></label>
+          <label>🔒 Password<input type='password' value={password} onChange={e => setPassword(e.target.value)} required/></label>
+          {err && <div className='alert'>⚠️ {err}</div>}
+          <button className='button'>🔑 Login <b>&rarr;</b></button>
+          <p><NavLink to='/register'>📝 Create Account</NavLink></p>
+        </form>
+      </div>
     </div>
   );
 }
@@ -763,21 +863,33 @@ function Register() {
       nav('/overview');
       location.reload();
     } catch (x) {
-      setErr(x.response?.data?.message || 'Failed');
+      setErr(authError(x, 'Registration failed'));
     }
   };
 
   return (
     <div className='page'>
-      <form className='card form' onSubmit={sub} style={{maxWidth:400}}>
-        <h3>📝 Register</h3>
-        <label>👤 Name<input value={name} onChange={e => setName(e.target.value)} required/></label>
-        <label>📧 Email<input type='email' value={email} onChange={e => setEmail(e.target.value)} required/></label>
-        <label>🔒 Password<input type='password' value={password} onChange={e => setPassword(e.target.value)} required/></label>
-        {err && <div className='alert'>⚠️ {err}</div>}
-        <button className='button'>📝 Register</button>
-        <p><NavLink to='/login'>🔑 Login</NavLink></p>
-      </form>
+      <div className='card auth-split'>
+        <div className='auth-visual'>
+          <img className='auth-img' src='/images/role-user-ev.svg' alt='Electric vehicle driver planning a charging stop' />
+          <span className='eyebrow'>🧭 NEW DRIVER ACCOUNT</span>
+          <h3>Start planning smarter EV trips</h3>
+          <ul className='role-points'>
+            <li>🛡️ Safety-first range filtering before every drive</li>
+            <li>🔌 Connector &amp; speed guidance built right in</li>
+            <li>🎟️ Simulated station bookings in one place</li>
+          </ul>
+        </div>
+        <form className='form auth-form' onSubmit={sub}>
+          <h3>📝 Register</h3>
+          <label>👤 Name<input value={name} onChange={e => setName(e.target.value)} required/></label>
+          <label>📧 Email<input type='email' value={email} onChange={e => setEmail(e.target.value)} required/></label>
+          <label>🔒 Password<input type='password' value={password} onChange={e => setPassword(e.target.value)} required/></label>
+          {err && <div className='alert'>⚠️ {err}</div>}
+          <button className='button'>📝 Register <b>&rarr;</b></button>
+          <p><NavLink to='/login'>🔑 Login</NavLink></p>
+        </form>
+      </div>
     </div>
   );
 }

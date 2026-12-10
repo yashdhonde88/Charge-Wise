@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none">
+  <defs>
+    <linearGradient id="userBg" x1="0" y1="0" x2="640" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e3f2ec"/>
+      <stop offset="100%" stop-color="#cbe7db"/>
+    </linearGradient>
+    <linearGradient id="userRoad" x1="40" y1="220" x2="600" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#143a34"/>
+      <stop offset="100%" stop-color="#0d2622"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="300" rx="18" fill="url(#userBg)"/>
+
+  <!-- Scenic hills -->
+  <path d="M0 220 Q150 155 310 205 T640 190 V300 H0 Z" fill="#b7decd"/>
+  <path d="M0 240 Q210 185 420 225 T640 215 V300 H0 Z" fill="#9fd0bc"/>
+
+  <!-- Road -->
+  <rect x="0" y="226" width="640" height="44" fill="url(#userRoad)"/>
+  <line x1="24" y1="248" x2="616" y2="248" stroke="#63f2bd" stroke-width="3" stroke-dasharray="18 16" stroke-linecap="round" opacity="0.75"/>
+
+  <!-- Route Arc & Destination Pin -->
+  <path d="M210 175 C270 95, 395 90, 482 142" stroke="#0e8069" stroke-width="3.5" stroke-dasharray="7 7" fill="none"/>
+  <path d="M495 76 C474 76, 458 92, 458 113 C458 139, 495 168, 495 168 C495 168, 532 139, 532 113 C532 92, 516 76, 495 76 Z" fill="#0e8069"/>
+  <circle cx="495" cy="112" r="16" fill="#ffffff"/>
+  <path d="M497 101L488 114H495L492 124L503 111H496L497 101Z" fill="#0e8069"/>
+
+  <!-- Sleek EV Car -->
+  <ellipse cx="195" cy="236" rx="92" ry="8" fill="#081a17" opacity="0.45"/>
+  <path d="M98 205 C98 189, 114 180, 134 178 L164 150 C178 138, 198 135, 228 135 C256 135, 274 146, 288 172 L310 178 C321 182, 326 192, 326 206 V220 C326 227, 320 232, 312 232 H110 C102 232, 98 227, 98 220 Z" fill="#102d29"/>
+  <path d="M168 156 C180 146, 197 143, 224 143 V175 H148 Z" fill="#7be8c1"/>
+  <path d="M233 143 C254 143, 268 151, 279 175 H233 Z" fill="#7be8c1"/>
+  <rect x="118" y="196" width="190" height="3.5" rx="1.75" fill="#29c48b"/>
+  <circle cx="144" cy="232" r="20" fill="#0a1c19"/>
+  <circle cx="144" cy="232" r="10" fill="#d9f3e9"/>
+  <circle cx="144" cy="232" r="4" fill="#0e8069"/>
+  <circle cx="276" cy="232" r="20" fill="#0a1c19"/>
+  <circle cx="276" cy="232" r="10" fill="#d9f3e9"/>
+  <circle cx="276" cy="232" r="4" fill="#0e8069"/>
+
+  <!-- Floating Battery Range Pill -->
+  <rect x="34" y="34" width="166" height="48" rx="12" fill="#ffffff" opacity="0.95"/>
+  <rect x="48" y="49" width="30" height="18" rx="4" stroke="#0e8069" stroke-width="2" fill="#e4f5ee"/>
+  <rect x="52" y="53" width="19" height="10" rx="2" fill="#25a879"/>
+  <rect x="79" y="54" width="3" height="8" rx="1" fill="#0e8069"/>
+  <text x="90" y="56" font-family="Manrope, sans-serif" font-weight="800" font-size="11" fill="#102d29">Safe Range</text>
+  <text x="90" y="70" font-family="DM Sans, sans-serif" font-weight="600" font-size="10" fill="#0e8069">Reserve Protected</text>
+</svg>
