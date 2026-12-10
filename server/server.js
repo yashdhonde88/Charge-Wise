@@ -24,7 +24,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.MONGODB_URI?.trim()) {
   throw new Error('MONGODB_URI is missing in production environment.');
 }
 
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173,https://charge-wise-umber.vercel.app')
   .split(',')
   .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
@@ -35,7 +35,7 @@ app.use(cors({
     if (!origin) return callback(null, true);
     const normalized = origin.replace(/\/+$/, '');
     if (allowedOrigins.includes(normalized)) return callback(null, true);
-    return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+    return callback(null, false);
   },
   credentials: true
 }));

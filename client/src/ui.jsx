@@ -10,7 +10,7 @@ const initialVehicle = {model:'My EV', battery_kwh:60, soc_percent:65, efficienc
 const authError = (err, fallback) =>
   err?.response?.data?.message ||
   err?.response?.data?.detail ||
-  (!err?.response ? `Cannot reach API server (${api.defaults.baseURL}). Make sure the backend server is running.` : fallback);
+  (!err?.response ? `Cannot reach API server (${api.defaults.baseURL}). Check that the backend is awake and Render FRONTEND_ORIGIN includes ${window.location.origin}.` : fallback);
 
 const statusEmoji = (status) => {
   if (status === 'available') return '🟢';
