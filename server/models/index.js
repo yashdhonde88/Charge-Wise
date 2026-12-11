@@ -21,6 +21,7 @@ const stationSchema = new mongoose.Schema({
 
 const bookingSchema = new mongoose.Schema({
   reference: { type: String, unique: true, index: true },
+  user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   station_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Station', required: true },
   arrival_time: { type: Date, required: true },
   connector: { type: String, default: 'Unknown' },

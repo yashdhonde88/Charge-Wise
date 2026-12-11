@@ -1,10 +1,26 @@
 import express from 'express';
+import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 import { Station, Booking } from '../models/index.js';
 
 const router = express.Router();
 
-router.post('/', async (req, res) => {
+const requireUser = (req, res, next) => {
+  try {
+    const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!token) return res.status(401).json({ detail: 'User login required' });
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    if (!payload.id || payload.role === 'admin') {
+      return res.status(403).json({ detail: 'User account required for bookings' });
+    }
+    req.userId = payload.id;
+    next();
+  } catch {
+    return res.status(401).json({ detail: 'User login required' });
+  }
+};
+
+router.post('/', requireUser, async (req, res) => {
   try {
     const { station_id, arrival_time, connector } = req.body;
     const station = await Station.findById(station_id);
@@ -13,6 +29,7 @@ router.post('/', async (req, res) => {
 
     const booking = await Booking.create({
       reference: `CW-${uuidv4().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+      user_id: req.userId,
       station_id: station._id,
       arrival_time: new Date(arrival_time),
       connector: connector || 'Unknown',
@@ -33,9 +50,9 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.get('/', async (req, res) => {
+router.get('/', requireUser, async (req, res) => {
   try {
-    const bookings = await Booking.find({}).sort({ created_at: -1 }).populate('station_id', 'name');
+    const bookings = await Booking.find({ user_id: req.userId }).sort({ created_at: -1 }).populate('station_id', 'name');
     res.json(bookings.map((booking) => ({
       id: booking._id,
       reference: booking.reference,
@@ -50,9 +67,9 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/:bookingId/cancel', async (req, res) => {
+router.post('/:bookingId/cancel', requireUser, async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.bookingId);
+    const booking = await Booking.findOne({ _id: req.params.bookingId, user_id: req.userId });
     if (!booking) return res.status(404).json({ detail: 'Booking not found' });
     if (booking.status === 'cancelled') return res.status(409).json({ detail: 'Booking is already cancelled' });
     const wasAccepted = booking.status === 'accepted';

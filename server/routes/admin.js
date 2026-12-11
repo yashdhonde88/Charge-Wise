@@ -191,8 +191,17 @@ router.patch('/stations/:stationId/slots/:slotNumber', requireAdmin, async (req,
     if (!station) return res.status(404).json({ detail: 'Station not found' });
     const slots = stationSlots(station);
     if (slotNumber > slots.length) return res.status(404).json({ detail: 'Slot not found' });
-    slots[slotNumber - 1].status = status;
-    if (status === 'available') slots[slotNumber - 1].booking_id = undefined;
+    const targetSlot = slots[slotNumber - 1];
+    if (targetSlot.booking_id) {
+      const linkedBooking = await Booking.findById(targetSlot.booking_id).select('status reference');
+      if (linkedBooking && linkedBooking.status === 'accepted') {
+        return res.status(409).json({
+          detail: `Slot ${slotNumber} is reserved by accepted booking ${linkedBooking.reference}. Cancel that booking before modifying this slot.`
+        });
+      }
+    }
+    targetSlot.status = status;
+    if (status === 'available') targetSlot.booking_id = undefined;
     station.slots = slots;
     station.occupied_count = slots.filter((slot) => slot.status === 'booked').length;
     station.availability = station.occupied_count >= station.charger_count ? 'occupied' : 'available';

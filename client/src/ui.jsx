@@ -1,7 +1,7 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {NavLink, Route, Routes, useLocation, useNavigate} from 'react-router-dom';
 import axios from 'axios';
-import {MapContainer, TileLayer, Marker, Popup} from 'react-leaflet';
+import {MapContainer, TileLayer, Marker, Popup, useMap} from 'react-leaflet';
 
 const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').trim().replace(/\/+$/, '');
 const apiBaseUrl = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
@@ -124,11 +124,32 @@ function Overview() {
             <div className="info-body">
               <span className="eyebrow">🔌 CONNECTOR GUIDE</span>
               <h3>Match the right plug to your stop</h3>
-              <ul className="info-list">
-                <li><b>⚡ CCS2 (50–350 kW DC):</b> High-speed highway &amp; hub charging — tops up 20% to 80% in about 25–40 minutes.</li>
-                <li><b>🔋 Type 2 (7–22 kW AC):</b> Standard destination charging at offices, malls, and parking hubs for 2–4 hour stops.</li>
-                <li><b>🔌 CHAdeMO (up to 50 kW DC):</b> Legacy rapid DC plug for compatible EVs — check station connector tags before heading out.</li>
-              </ul>
+              <div className="info-items">
+                <div className="info-item">
+                  <div className="info-item-head">
+                    <b>⚡ CCS2</b>
+                    <span className="info-badge fast">50–350 kW DC</span>
+                  </div>
+                  <p>High-speed highway &amp; hub charging.</p>
+                  <small>⏱️ 20% to 80% in ~25–40 min</small>
+                </div>
+                <div className="info-item">
+                  <div className="info-item-head">
+                    <b>🔋 Type 2</b>
+                    <span className="info-badge ac">7–22 kW AC</span>
+                  </div>
+                  <p>Standard charging at offices, malls &amp; parking hubs.</p>
+                  <small>🅿️ Ideal for 2–4 hour stops</small>
+                </div>
+                <div className="info-item">
+                  <div className="info-item-head">
+                    <b>🔌 CHAdeMO</b>
+                    <span className="info-badge legacy">Up to 50 kW DC</span>
+                  </div>
+                  <p>Fast charging plug used by select older EVs, so not every station has one.</p>
+                  <small>🔎 Make sure the station supports CHAdeMO before you drive</small>
+                </div>
+              </div>
             </div>
           </article>
 
@@ -137,11 +158,32 @@ function Overview() {
             <div className="info-body">
               <span className="eyebrow">🧭 RANGE &amp; BATTERY CARE</span>
               <h3>How ChargeWise protects your trip</h3>
-              <ul className="info-list">
-                <li><b>🛡️ Always keep a reserve:</b> Subtracting 15–25 km covers unexpected detours, traffic, and cabin A/C usage.</li>
-                <li><b>📈 Sweet spot (20%–80%):</b> DC fast charging slows down above 80% to protect battery longevity — shorter top-ups save time.</li>
-                <li><b>📏 Straight-line vs. road:</b> Recommendations filter by straight-line radius, so leave extra margin for city road turns.</li>
-              </ul>
+              <div className="info-items">
+                <div className="info-item">
+                  <div className="info-item-head">
+                    <b>🛡️ Keep a safety reserve</b>
+                    <span className="info-badge fast">15–25 km buffer</span>
+                  </div>
+                  <p>Subtracted before filtering reachable stations.</p>
+                  <small>🚦 Covers detours, traffic &amp; A/C load</small>
+                </div>
+                <div className="info-item">
+                  <div className="info-item-head">
+                    <b>📈 Fast-charge sweet spot</b>
+                    <span className="info-badge ac">20% – 80% SOC</span>
+                  </div>
+                  <p>DC charging tapers above 80% to protect battery health.</p>
+                  <small>⚡ Shorter top-ups save trip time</small>
+                </div>
+                <div className="info-item">
+                  <div className="info-item-head">
+                    <b>📏 Straight-line radius</b>
+                    <span className="info-badge legacy">Haversine estimate</span>
+                  </div>
+                  <p>Distances measure direct air radius, not road turns.</p>
+                  <small>🗺️ Leave extra margin in city traffic</small>
+                </div>
+              </div>
             </div>
           </article>
         </div>
@@ -152,6 +194,30 @@ function Overview() {
       </div>
     </div>
   );
+}
+
+function MapCenterSync({latitude, longitude}) {
+  const map = useMap();
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180
+    ) {
+      map.flyTo([latitude, longitude], Math.max(map.getZoom(), 13), { duration: 0.9 });
+    }
+  }, [map, latitude, longitude]);
+
+  return null;
 }
 
 function Finder() {
@@ -215,12 +281,22 @@ function Finder() {
   }
 
   async function book(s) {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setError('🔐 Please log in with a user account before requesting a simulated booking.');
+      return;
+    }
     try {
-      const r = await api.post('/bookings', {
-        station_id: s.station_id,
-        arrival_time: new Date(Date.now() + s.travel_minutes * 60000).toISOString(),
-        connector: s.connectors?.split(',')[0] || 'Unknown'
-      });
+      setError('');
+      const r = await api.post(
+        '/bookings',
+        {
+          station_id: s.station_id,
+          arrival_time: new Date(Date.now() + s.travel_minutes * 60000).toISOString(),
+          connector: s.connectors?.split(',')[0] || 'Unknown'
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
       setBooking(`🎟️ Simulated booking ${r.data.reference} created for ${s.name}. No real reservation was made.`);
     } catch (e) {
       setError(e.response?.data?.detail || 'Booking failed');
@@ -285,21 +361,29 @@ function Finder() {
             </div>
             <span className="pill">🌍 OpenStreetMap</span>
           </div>
-          {stations.length ? (
-            <MapContainer center={[origin.latitude, origin.longitude]} zoom={11} scrollWheelZoom className="map">
-              <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+          <MapContainer
+            center={[
+              Number.isFinite(origin.latitude) ? origin.latitude : 12.9716,
+              Number.isFinite(origin.longitude) ? origin.longitude : 77.5946
+            ]}
+            zoom={11}
+            scrollWheelZoom
+            className="map"
+          >
+            <MapCenterSync latitude={origin.latitude} longitude={origin.longitude} />
+            <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+            {Number.isFinite(origin.latitude) && Number.isFinite(origin.longitude) && (
               <Marker position={[origin.latitude, origin.longitude]}>
                 <Popup>📍 Your starting point</Popup>
               </Marker>
-              {stations.map(s => (
-                <Marker key={s.id} position={[s.latitude, s.longitude]}>
-                  <Popup><b>⚡ {s.name}</b><br/>{statusEmoji(s.availability)} {s.availability} · 🔌 {s.connectors}</Popup>
-                </Marker>
-              ))}
-            </MapContainer>
-          ) : (
-            <div className="empty">🗺️ Station list will appear after the backend is seeded.</div>
-          )}
+            )}
+            {stations.map(s => (
+              <Marker key={s.id} position={[s.latitude, s.longitude]}>
+                <Popup><b>⚡ {s.name}</b><br/>{statusEmoji(s.availability)} {s.availability} · 🔌 {s.connectors}</Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+          {!stations.length && <small className="map-foot">ℹ️ No stations loaded yet. Seed sample stations or add stations in Admin.</small>}
           <small className="map-foot">🌐 Map tiles need internet. Station list remains available if map tiles fail.</small>
         </div>
       </div>
@@ -329,7 +413,7 @@ function Finder() {
                 <span className={`status ${s.availability}`}>{statusEmoji(s.availability)} {s.availability}</span>
               </div>
               <div className="stats">
-                <div><small>📏 DISTANCE ESTIMATE*</small><b>{s.distance_km} km</b></div>
+                <div><small>{s.distance_source === 'osrm-road' ? '🛣️ ROAD DISTANCE' : '📏 DISTANCE ESTIMATE*'}</small><b>{s.distance_km} km</b></div>
                 <div><small>🚗 EST. DRIVE</small><b>{s.travel_minutes} min</b></div>
                 <div><small>⏳ EST. WAIT</small><b>{s.estimated_wait_minutes} min</b></div>
                 <div><small>📊 PREDICTED DEMAND</small><b>{s.predicted_demand_percent}%</b></div>
@@ -343,7 +427,11 @@ function Finder() {
               <button className="button small" onClick={() => book(s)}>🎟️ Request simulated booking</button>
             </article>
           ))}
-          <small className="muted">* Distance is a straight-line estimate, not an OSRM road route. Do not use this prototype for real travel safety decisions.</small>
+          <small className="muted">
+            {result.routing_source === 'osrm-road'
+              ? '🛣️ Distances and drive times come from OSRM road routing. Do not use this prototype for real travel safety decisions.'
+              : '* OSRM road routing was unavailable for one or more stations, so straight-line estimates (45 km/h fallback) were used. Do not use this prototype for real travel safety decisions.'}
+          </small>
         </section>
       )}
     </div>
@@ -353,13 +441,25 @@ function Finder() {
 function Bookings() {
   const [rows, setRows] = useState([]);
   const [msg, setMsg] = useState('');
-  const load = () => api.get('/bookings').then(r => setRows(r.data)).catch(() => setMsg('Could not load bookings.'));
+  const token = localStorage.getItem('token');
+
+  const load = () => {
+    if (!token) return;
+    api.get('/bookings', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => { setMsg(''); setRows(r.data); })
+      .catch(e => setMsg(e.response?.data?.detail || 'Could not load bookings.'));
+  };
 
   useEffect(() => { load(); }, []);
 
   async function cancel(id) {
-    await api.post(`/bookings/${id}/cancel`);
-    load();
+    try {
+      setMsg('');
+      await api.post(`/bookings/${id}/cancel`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      load();
+    } catch (e) {
+      setMsg(e.response?.data?.detail || 'Could not cancel booking.');
+    }
   }
 
   return (
@@ -372,7 +472,12 @@ function Bookings() {
         </div>
       </div>
       {msg && <div className="alert">⚠️ {msg}</div>}
-      {rows.length === 0 ? (
+      {!token ? (
+        <div className="card empty">
+          🔐 Please log in with your user account to view and manage your bookings.
+          <div><NavLink className="button small" to="/login">🔑 Log in <b>&rarr;</b></NavLink></div>
+        </div>
+      ) : rows.length === 0 ? (
         <div className="card empty">📭 No booking requests yet. Use Find a station to create a simulated request.</div>
       ) : rows.map(b => (
         <article className="card booking" key={b.id}>
@@ -673,13 +778,30 @@ function Admin() {
                     </div>
                     <p className="admin-help">Select a slot to switch it between booked and available.</p>
                     <div className="slot-grid">
-                      {selected.slots.map(slot => (
-                        <button key={slot.number} className={`slot-card ${slot.status}`} onClick={() => setSlotStatus(slot, slot.status === 'booked' ? 'available' : 'booked')}>
-                          <b>🔌 Slot {slot.number}</b>
-                          <span className={`status ${slot.status === 'booked' ? 'occupied' : 'available'}`}>{slot.status === 'booked' ? '🟠 booked' : '🟢 available'}</span>
-                          <small>Click to mark {slot.status === 'booked' ? 'available' : 'booked'}</small>
-                        </button>
-                      ))}
+                      {selected.slots.map(slot => {
+                        const lockedByBooking = Boolean(
+                          slot.booking_id &&
+                          bookings.some(b => String(b.id) === String(slot.booking_id) && b.status === 'accepted')
+                        );
+                        return (
+                          <button
+                            key={slot.number}
+                            className={`slot-card ${slot.status}`}
+                            disabled={lockedByBooking}
+                            onClick={() => setSlotStatus(slot, slot.status === 'booked' ? 'available' : 'booked')}
+                          >
+                            <b>🔌 Slot {slot.number}</b>
+                            <span className={`status ${slot.status === 'booked' ? 'occupied' : 'available'}`}>
+                              {lockedByBooking ? '🔒 reserved' : slot.status === 'booked' ? '🟠 booked' : '🟢 available'}
+                            </span>
+                            <small>
+                              {lockedByBooking
+                                ? 'Linked to accepted booking'
+                                : `Click to mark ${slot.status === 'booked' ? 'available' : 'booked'}`}
+                            </small>
+                          </button>
+                        );
+                      })}
                     </div>
                     <form className="add-slots-form" onSubmit={addSlots}>
                       <label>➕ Add slots<input type="number" min="1" max="200" value={slotsToAdd} onChange={e => setSlotsToAdd(e.target.value)} required/></label>

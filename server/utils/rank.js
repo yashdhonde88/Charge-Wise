@@ -11,15 +11,67 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
   const p2 = lat2 * Math.PI / 180;
   const dp = (lat2 - lat1) * Math.PI / 180;
   const dl = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
-  return 2*r*Math.asin(Math.sqrt(a));
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(a));
 }
 
-export function rankStations(stations, lat, lon, safeRange) {
+export async function fetchOsrmRoadMetrics(lat, lon, stations, safeRange = Infinity) {
+  const metrics = new Map();
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Array.isArray(stations) || stations.length === 0) {
+    return metrics;
+  }
+
+  const eligible = stations.filter((station) =>
+    station.operational !== false &&
+    Number.isFinite(station.latitude) &&
+    Number.isFinite(station.longitude) &&
+    haversineKm(lat, lon, station.latitude, station.longitude) <= safeRange
+  );
+  if (eligible.length === 0) return metrics;
+
+  const osrmBase = (process.env.OSRM_URL || 'https://router.project-osrm.org').replace(/\/+$/, '');
+  const coords = [`${lon},${lat}`, ...eligible.map((s) => `${s.longitude},${s.latitude}`)].join(';');
+  const destinations = eligible.map((_, idx) => idx + 1).join(';');
+  const url = `${osrmBase}/table/v1/driving/${coords}?sources=0&destinations=${destinations}&annotations=distance,duration`;
+
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(3500) });
+    if (!response.ok) return metrics;
+    const data = await response.json();
+    const distances = data?.distances?.[0];
+    const durations = data?.durations?.[0];
+    if (data?.code !== 'Ok' || !Array.isArray(distances) || !Array.isArray(durations)) {
+      return metrics;
+    }
+
+    eligible.forEach((station, idx) => {
+      const meters = distances[idx];
+      const seconds = durations[idx];
+      if (Number.isFinite(meters) && Number.isFinite(seconds)) {
+        metrics.set(String(station._id || station.id), {
+          distance_km: meters / 1000,
+          travel_minutes: Math.max(1, Math.round(seconds / 60)),
+          distance_source: 'osrm-road'
+        });
+      }
+    });
+  } catch {
+    // Fall back to straight-line Haversine estimates when OSRM is unreachable or times out.
+  }
+
+  return metrics;
+}
+
+export function rankStations(stations, lat, lon, safeRange, roadMetrics = new Map()) {
   const candidates = [];
   const excluded = [];
   for (const station of stations) {
-    const d = haversineKm(lat, lon, station.latitude, station.longitude);
+    const idKey = String(station._id || station.id);
+    const road = roadMetrics.get(idKey);
+    const d = road ? road.distance_km : haversineKm(lat, lon, station.latitude, station.longitude);
+    const travelMinutes = road ? road.travel_minutes : Math.round((d / 45) * 60);
+    const distanceSource = road ? road.distance_source : 'haversine-estimate';
+
     if (station.operational === false) {
       excluded.push({ station_id: station._id || station.id, reason: 'Station is not operational' });
       continue;
@@ -40,7 +92,8 @@ export function rankStations(stations, lat, lon, safeRange) {
       latitude: station.latitude,
       longitude: station.longitude,
       distance_km: Math.round(d * 100) / 100,
-      travel_minutes: Math.round(d/45*60),
+      travel_minutes: travelMinutes,
+      distance_source: distanceSource,
       connectors: station.connectors,
       availability: station.availability,
       availability_source: station.availability_source,
@@ -49,10 +102,12 @@ export function rankStations(stations, lat, lon, safeRange) {
       estimated_wait_minutes: wait,
       reachable: true,
       score: Math.round(score * 100) / 100,
-      explanation: 'Within safety range; ranking balances distance, estimated wait, and demand.'
+      explanation: distanceSource === 'osrm-road'
+        ? 'Within safety range; ranking balances OSRM road distance, estimated drive time, wait, and demand.'
+        : 'Within safety range; ranking balances straight-line distance estimate, estimated wait, and demand.'
     });
   }
-  candidates.sort((a,b) => {
+  candidates.sort((a, b) => {
     if (a.availability !== b.availability) {
       if (a.availability === 'available') return -1;
       if (b.availability === 'available') return 1;
@@ -68,6 +123,8 @@ export function rankStations(stations, lat, lon, safeRange) {
   if (recommended && recommended.availability === 'unknown') {
     warning = 'Availability is unknown; verify with the operator before travelling. This is a cautious candidate, not a confirmed open charger.';
   }
-  return { recommended, candidates, excluded, warning, feasible_count: candidates.length };
+  const hasRoad = candidates.some((c) => c.distance_source === 'osrm-road');
+  const hasEstimate = candidates.some((c) => c.distance_source === 'haversine-estimate');
+  const routing_source = hasRoad && hasEstimate ? 'mixed' : hasRoad ? 'osrm-road' : 'haversine-estimate';
+  return { recommended, candidates, excluded, warning, feasible_count: candidates.length, routing_source };
 }
-
